@@ -14,6 +14,8 @@ class ScoreCard extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          _stat(context, 'VAGUE ', game.wave, Colors.white),
+
           _stat(context, 'SCORE ', game.score, const Color(0xff00e5ff)),
           _stat(context, 'HI ', game.highScore, const Color(0xffffe066)),
           _stat(context, 'x', game.multiplier, const Color(0xffff2bd6)),

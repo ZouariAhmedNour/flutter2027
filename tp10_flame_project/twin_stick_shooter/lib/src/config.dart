@@ -24,3 +24,7 @@ const startingLives = 3;
 const enemyPoints = 100;
 const killsPerMultiplier = 10; // ennemis à tuer pour gagner +1 au multiplicateur
 const maxMultiplier = 10;
+
+const waveDuration = 20.0;      // secondes par vague
+const minSpawnPeriod = 0.35;    // apparition la plus rapide possible
+const spawnPeriodFactor = 0.85; // -15 % de délai à chaque vague
