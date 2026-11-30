@@ -6,9 +6,12 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'components/components.dart';
 import 'config.dart';
+
+enum PlayState { welcome, playing, paused, gameOver }
 
 class TwinStickShooter extends FlameGame
     with HasCollisionDetection, HasKeyboardHandlerComponents {
@@ -26,6 +29,7 @@ class TwinStickShooter extends FlameGame
   final _rand = math.Random();
 
   late final Ship ship;
+  int lives = startingLives;
 
   // Joysticks (mobile uniquement)
   JoystickComponent? moveJoystick;
@@ -40,6 +44,29 @@ class TwinStickShooter extends FlameGame
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  // ---------- Gestion des états ----------
+  late PlayState _playState;
+  PlayState get playState => _playState;
+  bool get isPlaying => _playState == PlayState.playing;
+
+  set playState(PlayState state) {
+    _playState = state;
+    switch (state) {
+      case PlayState.playing:
+        for (final s in PlayState.values) {
+          overlays.remove(s.name);
+        }
+        paused = false; // relance la boucle de jeu
+      case PlayState.paused:
+        overlays.add(state.name);
+        paused = true; // fige la boucle de jeu
+      case PlayState.welcome:
+      case PlayState.gameOver:
+        overlays.add(state.name);
+        paused = false;
+    }
+  }
+
   @override
   FutureOr<void> onLoad() async {
     super.onLoad();
@@ -50,7 +77,6 @@ class TwinStickShooter extends FlameGame
     ship = Ship(position: size / 2);
     world.add(ship);
 
-    // Faire apparaître un ennemi à intervalle régulier
     add(TimerComponent(
       period: enemySpawnPeriod,
       repeat: true,
@@ -86,11 +112,57 @@ class TwinStickShooter extends FlameGame
       );
       camera.viewport.add(aimJoystick!);
     }
+
+    playState = PlayState.welcome;
   }
 
-    /// Appelé quand un ennemi touche le vaisseau
+  /// Démarre une partie, ou reprend si le jeu est en pause
+  void startGame() {
+    if (isPlaying) return;
+    if (playState == PlayState.paused) {
+      playState = PlayState.playing;
+      return;
+    }
+
+    // Nettoyer la partie précédente
+    world.removeAll(world.children.whereType<Enemy>().toList());
+    world.removeAll(world.children.whereType<Bullet>().toList());
+
+    ship.reset(size / 2);
+    lives = startingLives;
+    mouseFiring = false;
+    playState = PlayState.playing;
+  }
+
+  void togglePause() {
+    if (isPlaying) {
+      playState = PlayState.paused;
+    } else if (playState == PlayState.paused) {
+      playState = PlayState.playing;
+    }
+  }
+
+  @override
+  KeyEventResult onKeyEvent(
+    KeyEvent event,
+    Set<LogicalKeyboardKey> keysPressed,
+  ) {
+    final result = super.onKeyEvent(event, keysPressed); // transmet au vaisseau
+    if (event is KeyDownEvent) {
+      final key = event.logicalKey;
+      if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.enter) {
+        startGame();
+      } else if (key == LogicalKeyboardKey.escape ||
+          key == LogicalKeyboardKey.keyP) {
+        togglePause();
+      }
+    }
+    return result;
+  }
+
+  /// Appelé quand un ennemi touche le vaisseau
   void onShipHit() {
-    if (ship.isInvulnerable) return;
+    if (!isPlaying || ship.isInvulnerable) return;
 
     world.add(Explosion(
       position: ship.position.clone(),
@@ -98,19 +170,22 @@ class TwinStickShooter extends FlameGame
       count: 60,
     ));
 
-    // Nettoyer l'écran : tous les ennemis explosent
     for (final enemy in world.children.whereType<Enemy>().toList()) {
       enemy.destroy();
     }
 
-    ship.makeInvulnerable();
+    lives--;
+    if (lives <= 0) {
+      playState = PlayState.gameOver;
+    } else {
+      ship.makeInvulnerable();
+    }
   }
 
   void _spawnEnemy() {
-    // Limiter le nombre d'ennemis à l'écran
+    if (!isPlaying) return;
     if (world.children.whereType<Enemy>().length >= maxEnemies) return;
 
-    // Chercher une position sur un bord, assez loin du vaisseau
     for (var i = 0; i < 10; i++) {
       final p = _randomEdgePosition();
       if (p.distanceTo(ship.position) > spawnSafeRadius) {
@@ -121,15 +196,15 @@ class TwinStickShooter extends FlameGame
   }
 
   Vector2 _randomEdgePosition() {
-    const m = enemySize; // marge pour ne pas apparaître à moitié hors de l'arène
+    const m = enemySize;
     switch (_rand.nextInt(4)) {
-      case 0: // haut
+      case 0:
         return Vector2(_rand.nextDouble() * width, m);
-      case 1: // bas
+      case 1:
         return Vector2(_rand.nextDouble() * width, height - m);
-      case 2: // gauche
+      case 2:
         return Vector2(m, _rand.nextDouble() * height);
-      default: // droite
+      default:
         return Vector2(width - m, _rand.nextDouble() * height);
     }
   }

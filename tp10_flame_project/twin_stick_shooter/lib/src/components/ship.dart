@@ -30,6 +30,14 @@ class Ship extends PositionComponent
 
   void makeInvulnerable() => _invulnerableTime = shipInvulnerableTime;
 
+   /// Remet le vaisseau au centre au début d'une partie
+  void reset(Vector2 startPosition) {
+    position.setFrom(startPosition);
+    velocity.setZero();
+    angle = 0;
+    _invulnerableTime = shipInvulnerableTime; // courte protection au départ
+  }
+
   final _glowPaint = Paint()
     ..color = const Color(0xff00e5ff)
     ..style = PaintingStyle.stroke
@@ -54,9 +62,9 @@ class Ship extends PositionComponent
       ..close();
   }
 
-  @override
+   @override
   void render(Canvas canvas) {
-    // Clignotement pendant l'invincibilité (10 fois par seconde)
+    if (game.playState == PlayState.gameOver) return; // vaisseau détruit
     if (isInvulnerable && (_invulnerableTime * 10).floor().isEven) return;
     canvas.drawPath(_shape, _glowPaint);
     canvas.drawPath(_shape, _linePaint);
@@ -83,9 +91,10 @@ class Ship extends PositionComponent
     return true;
   }
 
-  @override
+    @override
   void update(double dt) {
     super.update(dt);
+    if (!game.isPlaying) return; // pas de mouvement ni de tir hors partie
     if (_invulnerableTime > 0) _invulnerableTime -= dt;
     _move(dt);
     _aimAndShoot(dt);
