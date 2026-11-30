@@ -16,3 +16,5 @@ const enemySpinSpeed = 2.5;      // radians par seconde
 const enemySpawnPeriod = 1.2;    // secondes entre deux apparitions
 const maxEnemies = 25;           // limite à l'écran
 const spawnSafeRadius = 300.0;   // distance minimale avec le vaisseau
+
+const shipInvulnerableTime = 2.0; // secondes d'invincibilité après un choc
