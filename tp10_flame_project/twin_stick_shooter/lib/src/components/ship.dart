@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../config.dart';
 import '../twin_stick_shooter.dart';
+import 'bullet.dart';
 
 class Ship extends PositionComponent
     with HasGameReference<TwinStickShooter>, KeyboardHandler {
@@ -18,8 +19,10 @@ class Ship extends PositionComponent
           children: [CircleHitbox()],
         );
 
-  final Vector2 _keyboardInput = Vector2.zero();
+  final Vector2 _keyboardMove = Vector2.zero();
+  final Vector2 _keyboardAim = Vector2.zero();
   final Vector2 velocity = Vector2.zero();
+  double _fireCooldown = 0;
   late final Path _shape;
 
   final _glowPaint = Paint()
@@ -38,7 +41,6 @@ class Ship extends PositionComponent
   FutureOr<void> onLoad() async {
     super.onLoad();
     final w = size.x, h = size.y;
-    // Flèche qui pointe vers le haut (angle = 0)
     _shape = Path()
       ..moveTo(w / 2, 0)
       ..lineTo(w, h)
@@ -49,54 +51,84 @@ class Ship extends PositionComponent
 
   @override
   void render(Canvas canvas) {
-    canvas.drawPath(_shape, _glowPaint); // halo flou
-    canvas.drawPath(_shape, _linePaint); // trait net
+    canvas.drawPath(_shape, _glowPaint);
+    canvas.drawPath(_shape, _linePaint);
   }
 
   @override
   bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
-    _keyboardInput.setZero();
-    if (keysPressed.contains(LogicalKeyboardKey.keyW) ||
-        keysPressed.contains(LogicalKeyboardKey.keyZ)) {
-      _keyboardInput.y -= 1;
-    }
-    if (keysPressed.contains(LogicalKeyboardKey.keyS)) {
-      _keyboardInput.y += 1;
-    }
-    if (keysPressed.contains(LogicalKeyboardKey.keyA) ||
-        keysPressed.contains(LogicalKeyboardKey.keyQ)) {
-      _keyboardInput.x -= 1;
-    }
-    if (keysPressed.contains(LogicalKeyboardKey.keyD)) {
-      _keyboardInput.x += 1;
-    }
-    return true; // laisse passer l'événement aux autres composants (visée à l'étape 3)
+    bool down(LogicalKeyboardKey k) => keysPressed.contains(k);
+
+    // Déplacement : ZQSD / WASD
+    _keyboardMove.setZero();
+    if (down(LogicalKeyboardKey.keyW) || down(LogicalKeyboardKey.keyZ)) _keyboardMove.y -= 1;
+    if (down(LogicalKeyboardKey.keyS)) _keyboardMove.y += 1;
+    if (down(LogicalKeyboardKey.keyA) || down(LogicalKeyboardKey.keyQ)) _keyboardMove.x -= 1;
+    if (down(LogicalKeyboardKey.keyD)) _keyboardMove.x += 1;
+
+    // Visée : flèches
+    _keyboardAim.setZero();
+    if (down(LogicalKeyboardKey.arrowUp)) _keyboardAim.y -= 1;
+    if (down(LogicalKeyboardKey.arrowDown)) _keyboardAim.y += 1;
+    if (down(LogicalKeyboardKey.arrowLeft)) _keyboardAim.x -= 1;
+    if (down(LogicalKeyboardKey.arrowRight)) _keyboardAim.x += 1;
+
+    return true;
   }
 
   @override
   void update(double dt) {
     super.update(dt);
+    _move(dt);
+    _aimAndShoot(dt);
+  }
 
-    // 1. Lire l'entrée : joystick s'il est utilisé, sinon clavier
-    final input = _keyboardInput.clone();
-    final joystick = game.moveJoystick;
-    if (joystick != null && !joystick.delta.isZero()) {
-      input.setFrom(joystick.relativeDelta);
-    }
-    if (input.length2 > 1) input.normalize(); // diagonale pas plus rapide
+  void _move(double dt) {
+    final input = _keyboardMove.clone();
+    final stick = game.moveJoystick;
+    if (stick != null && !stick.delta.isZero()) input.setFrom(stick.relativeDelta);
+    if (input.length2 > 1) input.normalize();
 
-    // 2. Vitesse avec un peu d'inertie
     final target = input * shipSpeed;
     velocity.add((target - velocity) * math.min(1, dt * shipAcceleration));
 
-    // 3. Déplacement indépendant des FPS + rester dans l'arène
     position.add(velocity * dt);
     position.x = position.x.clamp(size.x / 2, game.width - size.x / 2).toDouble();
     position.y = position.y.clamp(size.y / 2, game.height - size.y / 2).toDouble();
+  }
 
-    // 4. Orienter le vaisseau dans le sens du mouvement
-    if (velocity.length2 > 100) {
-      angle = math.atan2(velocity.x, -velocity.y);
+  void _aimAndShoot(double dt) {
+    final aim = Vector2.zero();
+    var firing = false;
+
+    // Priorité : joystick droit > flèches > souris
+    final aimStick = game.aimJoystick;
+    if (aimStick != null && !aimStick.delta.isZero()) {
+      aim.setFrom(aimStick.relativeDelta);
+      firing = true;
+    } else if (!_keyboardAim.isZero()) {
+      aim.setFrom(_keyboardAim);
+      firing = true;
+    } else if (game.mouseAim != null) {
+      aim.setFrom(game.mouseAim! - position);
+      firing = game.mouseFiring;
+    }
+
+    if (aim.length2 > 0.0001) {
+      aim.normalize();
+      angle = math.atan2(aim.x, -aim.y);
+    } else {
+      firing = false;
+      if (velocity.length2 > 100) angle = math.atan2(velocity.x, -velocity.y);
+    }
+
+    _fireCooldown -= dt;
+    if (firing && _fireCooldown <= 0) {
+      game.world.add(Bullet(
+        position: position + aim * (size.y / 2), // part du nez du vaisseau
+        velocity: aim * bulletSpeed,
+      ));
+      _fireCooldown = fireInterval;
     }
   }
 }
