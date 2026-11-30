@@ -88,6 +88,24 @@ class TwinStickShooter extends FlameGame
     }
   }
 
+    /// Appelé quand un ennemi touche le vaisseau
+  void onShipHit() {
+    if (ship.isInvulnerable) return;
+
+    world.add(Explosion(
+      position: ship.position.clone(),
+      color: const Color(0xff00e5ff),
+      count: 60,
+    ));
+
+    // Nettoyer l'écran : tous les ennemis explosent
+    for (final enemy in world.children.whereType<Enemy>().toList()) {
+      enemy.destroy();
+    }
+
+    ship.makeInvulnerable();
+  }
+
   void _spawnEnemy() {
     // Limiter le nombre d'ennemis à l'écran
     if (world.children.whereType<Enemy>().length >= maxEnemies) return;

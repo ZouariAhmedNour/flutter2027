@@ -23,7 +23,12 @@ class Ship extends PositionComponent
   final Vector2 _keyboardAim = Vector2.zero();
   final Vector2 velocity = Vector2.zero();
   double _fireCooldown = 0;
+  double _invulnerableTime = 0;
   late final Path _shape;
+
+  bool get isInvulnerable => _invulnerableTime > 0;
+
+  void makeInvulnerable() => _invulnerableTime = shipInvulnerableTime;
 
   final _glowPaint = Paint()
     ..color = const Color(0xff00e5ff)
@@ -51,6 +56,8 @@ class Ship extends PositionComponent
 
   @override
   void render(Canvas canvas) {
+    // Clignotement pendant l'invincibilité (10 fois par seconde)
+    if (isInvulnerable && (_invulnerableTime * 10).floor().isEven) return;
     canvas.drawPath(_shape, _glowPaint);
     canvas.drawPath(_shape, _linePaint);
   }
@@ -79,6 +86,7 @@ class Ship extends PositionComponent
   @override
   void update(double dt) {
     super.update(dt);
+    if (_invulnerableTime > 0) _invulnerableTime -= dt;
     _move(dt);
     _aimAndShoot(dt);
   }
@@ -125,7 +133,7 @@ class Ship extends PositionComponent
     _fireCooldown -= dt;
     if (firing && _fireCooldown <= 0) {
       game.world.add(Bullet(
-        position: position + aim * (size.y / 2), // part du nez du vaisseau
+        position: position + aim * (size.y / 2),
         velocity: aim * bulletSpeed,
       ));
       _fireCooldown = fireInterval;

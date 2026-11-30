@@ -8,8 +8,12 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../twin_stick_shooter.dart';
+import 'bullet.dart';
+import 'explosion.dart';
+import 'ship.dart';
 
-class Enemy extends PositionComponent with HasGameReference<TwinStickShooter> {
+class Enemy extends PositionComponent
+    with HasGameReference<TwinStickShooter>, CollisionCallbacks {
   Enemy({required super.position})
       : super(
           size: Vector2.all(enemySize),
@@ -17,7 +21,6 @@ class Enemy extends PositionComponent with HasGameReference<TwinStickShooter> {
           children: [CircleHitbox()],
         );
 
-  // Chaque ennemi a une vitesse légèrement différente : l'essaim est moins uniforme
   final double _speed = enemySpeed * (0.8 + math.Random().nextDouble() * 0.4);
   late final Path _shape;
 
@@ -37,7 +40,6 @@ class Enemy extends PositionComponent with HasGameReference<TwinStickShooter> {
   FutureOr<void> onLoad() async {
     super.onLoad();
     final w = size.x, h = size.y;
-    // Losange
     _shape = Path()
       ..moveTo(w / 2, 0)
       ..lineTo(w, h / 2)
@@ -45,7 +47,6 @@ class Enemy extends PositionComponent with HasGameReference<TwinStickShooter> {
       ..lineTo(0, h / 2)
       ..close();
 
-    // Animation d'apparition : l'ennemi grossit de 0 à 1
     scale = Vector2.zero();
     add(ScaleEffect.to(
       Vector2.all(1),
@@ -62,15 +63,35 @@ class Enemy extends PositionComponent with HasGameReference<TwinStickShooter> {
   @override
   void update(double dt) {
     super.update(dt);
-
-    // Foncer vers le vaisseau
     final direction = game.ship.position - position;
     if (direction.length2 > 1) {
       direction.normalize();
       position.add(direction * _speed * dt);
     }
-
-    // Rotation sur lui-même (style Geometry Wars)
     angle += enemySpinSpeed * dt;
+  }
+
+  @override
+  void onCollisionStart(
+    Set<Vector2> intersectionPoints,
+    PositionComponent other,
+  ) {
+    super.onCollisionStart(intersectionPoints, other);
+    if (other is Bullet) {
+      other.removeFromParent();
+      destroy();
+    } else if (other is Ship) {
+      game.onShipHit();
+    }
+  }
+
+  /// Fait exploser l'ennemi (appelé par une balle ou quand le vaisseau est touché)
+  void destroy() {
+    if (isRemoving) return; // évite de le détruire deux fois
+    game.world.add(Explosion(
+      position: position.clone(),
+      color: const Color(0xffff2bd6),
+    ));
+    removeFromParent();
   }
 }
