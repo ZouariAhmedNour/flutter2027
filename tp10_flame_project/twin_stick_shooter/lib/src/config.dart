@@ -9,3 +9,10 @@ const shipAcceleration = 10.0;  // plus c'est grand, moins il y a d'inertie
 const bulletRadius = 5.0;
 const bulletSpeed = 1100.0;
 const fireInterval = 0.12; // secondes entre deux tirs
+
+const enemySize = 36.0;
+const enemySpeed = 170.0;        // pixels par seconde
+const enemySpinSpeed = 2.5;      // radians par seconde
+const enemySpawnPeriod = 1.2;    // secondes entre deux apparitions
+const maxEnemies = 25;           // limite à l'écran
+const spawnSafeRadius = 300.0;   // distance minimale avec le vaisseau
