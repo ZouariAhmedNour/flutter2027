@@ -29,7 +29,13 @@ class TwinStickShooter extends FlameGame
   final _rand = math.Random();
 
   late final Ship ship;
-  int lives = startingLives;
+
+  // ---------- État partagé avec Flutter (HUD) ----------
+  final score = ValueNotifier(0);
+  final highScore = ValueNotifier(0); // record de la session
+  final lives = ValueNotifier(startingLives);
+  final multiplier = ValueNotifier(1);
+  int _killsSinceHit = 0;
 
   // Joysticks (mobile uniquement)
   JoystickComponent? moveJoystick;
@@ -56,10 +62,10 @@ class TwinStickShooter extends FlameGame
         for (final s in PlayState.values) {
           overlays.remove(s.name);
         }
-        paused = false; // relance la boucle de jeu
+        paused = false;
       case PlayState.paused:
         overlays.add(state.name);
-        paused = true; // fige la boucle de jeu
+        paused = true;
       case PlayState.welcome:
       case PlayState.gameOver:
         overlays.add(state.name);
@@ -84,7 +90,6 @@ class TwinStickShooter extends FlameGame
     ));
 
     if (isMobile) {
-      // Joystick gauche : déplacement (cyan)
       moveJoystick = JoystickComponent(
         knob: CircleComponent(
           radius: 35,
@@ -98,7 +103,6 @@ class TwinStickShooter extends FlameGame
       );
       camera.viewport.add(moveJoystick!);
 
-      // Joystick droit : visée + tir (rose)
       aimJoystick = JoystickComponent(
         knob: CircleComponent(
           radius: 35,
@@ -116,7 +120,6 @@ class TwinStickShooter extends FlameGame
     playState = PlayState.welcome;
   }
 
-  /// Démarre une partie, ou reprend si le jeu est en pause
   void startGame() {
     if (isPlaying) return;
     if (playState == PlayState.paused) {
@@ -124,12 +127,14 @@ class TwinStickShooter extends FlameGame
       return;
     }
 
-    // Nettoyer la partie précédente
     world.removeAll(world.children.whereType<Enemy>().toList());
     world.removeAll(world.children.whereType<Bullet>().toList());
 
     ship.reset(size / 2);
-    lives = startingLives;
+    score.value = 0;
+    lives.value = startingLives;
+    multiplier.value = 1;
+    _killsSinceHit = 0;
     mouseFiring = false;
     playState = PlayState.playing;
   }
@@ -147,7 +152,7 @@ class TwinStickShooter extends FlameGame
     KeyEvent event,
     Set<LogicalKeyboardKey> keysPressed,
   ) {
-    final result = super.onKeyEvent(event, keysPressed); // transmet au vaisseau
+    final result = super.onKeyEvent(event, keysPressed);
     if (event is KeyDownEvent) {
       final key = event.logicalKey;
       if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.enter) {
@@ -158,6 +163,19 @@ class TwinStickShooter extends FlameGame
       }
     }
     return result;
+  }
+
+  /// Appelé quand une balle détruit un ennemi
+  void onEnemyKilled(Vector2 at) {
+    final points = enemyPoints * multiplier.value;
+    score.value += points;
+    if (score.value > highScore.value) highScore.value = score.value;
+
+    _killsSinceHit++;
+    multiplier.value =
+        math.min(maxMultiplier, 1 + _killsSinceHit ~/ killsPerMultiplier);
+
+    world.add(ScorePopup(points: points, position: at.clone()));
   }
 
   /// Appelé quand un ennemi touche le vaisseau
@@ -174,8 +192,10 @@ class TwinStickShooter extends FlameGame
       enemy.destroy();
     }
 
-    lives--;
-    if (lives <= 0) {
+    _killsSinceHit = 0;
+    multiplier.value = 1;
+    lives.value--;
+    if (lives.value <= 0) {
       playState = PlayState.gameOver;
     } else {
       ship.makeInvulnerable();

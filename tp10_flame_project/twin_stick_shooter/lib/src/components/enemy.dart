@@ -71,14 +71,16 @@ class Enemy extends PositionComponent
     angle += enemySpinSpeed * dt;
   }
 
-  @override
+    @override
   void onCollisionStart(
     Set<Vector2> intersectionPoints,
     PositionComponent other,
   ) {
     super.onCollisionStart(intersectionPoints, other);
     if (other is Bullet) {
+      if (isRemoving) return; // deux balles dans la même frame = 1 seul kill
       other.removeFromParent();
+      game.onEnemyKilled(position);
       destroy();
     } else if (other is Ship) {
       game.onShipHit();
