@@ -29,13 +29,16 @@ class TwinStickShooter extends FlameGame
   final _rand = math.Random();
 
   late final Ship ship;
+  late final TimerComponent _spawnTimer;
 
   // ---------- État partagé avec Flutter (HUD) ----------
   final score = ValueNotifier(0);
-  final highScore = ValueNotifier(0); // record de la session
+  final highScore = ValueNotifier(0);
   final lives = ValueNotifier(startingLives);
   final multiplier = ValueNotifier(1);
+  final wave = ValueNotifier(1);
   int _killsSinceHit = 0;
+  double _waveTime = 0;
 
   // Joysticks (mobile uniquement)
   JoystickComponent? moveJoystick;
@@ -83,11 +86,12 @@ class TwinStickShooter extends FlameGame
     ship = Ship(position: size / 2);
     world.add(ship);
 
-    add(TimerComponent(
+    _spawnTimer = TimerComponent(
       period: enemySpawnPeriod,
       repeat: true,
-      onTick: _spawnEnemy,
-    ));
+      onTick: _spawnEnemies,
+    );
+    add(_spawnTimer);
 
     if (isMobile) {
       moveJoystick = JoystickComponent(
@@ -120,6 +124,16 @@ class TwinStickShooter extends FlameGame
     playState = PlayState.welcome;
   }
 
+  @override
+  void update(double dt) {
+    super.update(dt);
+    if (!isPlaying) return;
+
+    // Progression des vagues
+    _waveTime += dt;
+    if (_waveTime >= waveDuration) _nextWave();
+  }
+
   void startGame() {
     if (isPlaying) return;
     if (playState == PlayState.paused) {
@@ -134,9 +148,26 @@ class TwinStickShooter extends FlameGame
     score.value = 0;
     lives.value = startingLives;
     multiplier.value = 1;
+    wave.value = 1;
     _killsSinceHit = 0;
+    _waveTime = 0;
+    _spawnTimer.timer.limit = enemySpawnPeriod;
     mouseFiring = false;
     playState = PlayState.playing;
+    world.add(WaveBanner(wave: 1, position: size / 2));
+  }
+
+  void _nextWave() {
+    wave.value++;
+    _waveTime = 0;
+
+    // Apparitions de plus en plus rapides
+    _spawnTimer.timer.limit = math.max(
+      minSpawnPeriod,
+      enemySpawnPeriod * math.pow(spawnPeriodFactor, wave.value - 1),
+    );
+
+    world.add(WaveBanner(wave: wave.value, position: size / 2));
   }
 
   void togglePause() {
@@ -166,8 +197,8 @@ class TwinStickShooter extends FlameGame
   }
 
   /// Appelé quand une balle détruit un ennemi
-  void onEnemyKilled(Vector2 at) {
-    final points = enemyPoints * multiplier.value;
+  void onEnemyKilled(Vector2 at, int basePoints) {
+    final points = basePoints * multiplier.value;
     score.value += points;
     if (score.value > highScore.value) highScore.value = score.value;
 
@@ -202,21 +233,45 @@ class TwinStickShooter extends FlameGame
     }
   }
 
-  void _spawnEnemy() {
-    if (!isPlaying) return;
-    if (world.children.whereType<Enemy>().length >= maxEnemies) return;
+  // ---------- Apparition des ennemis ----------
 
+  void _spawnEnemies() {
+    if (!isPlaying) return;
+
+    // Plus de monde à l'écran et des groupes plus gros au fil des vagues
+    final limit = maxEnemies + wave.value * 3;
+    final burst = 1 + wave.value ~/ 4;
+
+    for (var i = 0; i < burst; i++) {
+      if (world.children.whereType<Enemy>().length >= limit) return;
+      _spawnOne(_randomTypeForWave());
+    }
+  }
+
+  EnemyType _randomTypeForWave() {
+    final w = wave.value;
+    final available = [
+      EnemyType.seeker,
+      EnemyType.seeker, // en double : le Seeker reste le plus fréquent
+      if (w >= 2) EnemyType.wanderer,
+      if (w >= 3) EnemyType.dasher,
+      if (w >= 4) EnemyType.splitter,
+    ];
+    return available[_rand.nextInt(available.length)];
+  }
+
+  void _spawnOne(EnemyType type) {
     for (var i = 0; i < 10; i++) {
       final p = _randomEdgePosition();
       if (p.distanceTo(ship.position) > spawnSafeRadius) {
-        world.add(Enemy(position: p));
+        world.add(Enemy(position: p, type: type));
         return;
       }
     }
   }
 
   Vector2 _randomEdgePosition() {
-    const m = enemySize;
+    const m = 40.0;
     switch (_rand.nextInt(4)) {
       case 0:
         return Vector2(_rand.nextDouble() * width, m);
