@@ -23,7 +23,14 @@ class TwinStickShooter extends FlameGame
   double get height => size.y;
 
   late final Ship ship;
+
+  // Joysticks (mobile uniquement)
   JoystickComponent? moveJoystick;
+  JoystickComponent? aimJoystick;
+
+  // Souris (desktop / web)
+  Vector2? mouseAim;
+  bool mouseFiring = false;
 
   bool get isMobile =>
       !kIsWeb &&
@@ -41,6 +48,7 @@ class TwinStickShooter extends FlameGame
     world.add(ship);
 
     if (isMobile) {
+      // Joystick gauche : déplacement (cyan)
       moveJoystick = JoystickComponent(
         knob: CircleComponent(
           radius: 35,
@@ -52,7 +60,21 @@ class TwinStickShooter extends FlameGame
         ),
         margin: const EdgeInsets.only(left: 60, bottom: 60),
       );
-      camera.viewport.add(moveJoystick!); // HUD : ne bouge pas avec le monde
+      camera.viewport.add(moveJoystick!);
+
+      // Joystick droit : visée + tir (rose)
+      aimJoystick = JoystickComponent(
+        knob: CircleComponent(
+          radius: 35,
+          paint: Paint()..color = const Color(0xaaff2bd6),
+        ),
+        background: CircleComponent(
+          radius: 90,
+          paint: Paint()..color = const Color(0x33ff2bd6),
+        ),
+        margin: const EdgeInsets.only(right: 60, bottom: 60),
+      );
+      camera.viewport.add(aimJoystick!);
     }
   }
 }
