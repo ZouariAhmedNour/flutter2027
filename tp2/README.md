@@ -1,6 +1,6 @@
 # TP2 Flutter : texte centré et barre d'application personnalisée
 
-**Réalisé par :** Salma Ben Chaouacha, 3ème année ingénieur, groupe 2
+**Réalisé par :** Zouari Ahmed Nour, 5GLB, groupe 2
 **Enseignante :** Rania Ben Hamida
 
 ## Objectif
